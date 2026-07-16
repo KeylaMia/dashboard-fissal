@@ -1,698 +1,732 @@
 import { useState, useMemo } from "react";
-import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, Area } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
-import { Input } from "./components/ui/input";
+import { Activity, TrendingUp, DollarSign, Users, Filter, Hospital, MapPin } from "lucide-react";
 import { Badge } from "./components/ui/badge";
-import { useApiData } from "./hooks/useApiData";
-import {
-  Loader2, AlertCircle, Building2, MapPin, Stethoscope,
-  Hospital, Shield, Activity, Search, Filter, Globe,
-  ChevronDown, ChevronUp, Layers
-} from "lucide-react";
 
-const COLORS = [
-  "#f97316", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6",
-  "#ec4899", "#14b8a6", "#f43f5e", "#06b6d4", "#84cc16",
-  "#d946ef", "#0ea5e9", "#22c55e", "#eab308", "#a855f7"
-];
+// Datos mock basados en las bases de datos FISSAL
+const mockDatabase = {
+  // Base de datos: Enfermedades Raras y Huérfanas, y Trasplantes
+  enfermedadesRaras: [
+    { id: 1, enfermedad: "Hemofilia", provincia: "Lima", distrito: "San Isidro", centro: "Hospital Rebagliati", edad: 28, seguroSIS: "SIS Emprendedor", costo: 45000, sexo: "Hombre", fecha: "2024-01" },
+    { id: 2, enfermedad: "Fibrosis Quística", provincia: "Lima", distrito: "Miraflores", centro: "Hospital Almenara", edad: 15, seguroSIS: "SIS Gratuito", costo: 52000, sexo: "Mujer", fecha: "2024-01" },
+    { id: 3, enfermedad: "Trasplante Renal", provincia: "Arequipa", distrito: "Cercado", centro: "Hospital Honorio Delgado", edad: 45, seguroSIS: "SIS Independiente", costo: 95000, sexo: "Hombre", fecha: "2024-02" },
+    { id: 4, enfermedad: "Hemofilia", provincia: "Cusco", distrito: "Wanchaq", centro: "Hospital Regional Cusco", edad: 32, seguroSIS: "SIS Gratuito", costo: 43000, sexo: "Mujer", fecha: "2024-02" },
+    { id: 5, enfermedad: "Enfermedad de Gaucher", provincia: "Lima", distrito: "San Juan de Lurigancho", centro: "Hospital Emergencias Grau", edad: 38, seguroSIS: "SIS Emprendedor", costo: 68000, sexo: "Hombre", fecha: "2024-03" },
+    { id: 6, enfermedad: "Trasplante Hepático", provincia: "Piura", distrito: "Piura", centro: "Hospital Cayetano Heredia", edad: 52, seguroSIS: "SIS Independiente", costo: 125000, sexo: "Mujer", fecha: "2024-03" },
+    { id: 7, enfermedad: "Fibrosis Quística", provincia: "Lima", distrito: "La Molina", centro: "Hospital Rebagliati", edad: 12, seguroSIS: "SIS Gratuito", costo: 49000, sexo: "Hombre", fecha: "2024-04" },
+    { id: 8, enfermedad: "Trasplante Renal", provincia: "Lima", distrito: "Surco", centro: "Hospital Almenara", edad: 48, seguroSIS: "SIS Emprendedor", costo: 98000, sexo: "Mujer", fecha: "2024-04" },
+  ],
 
-type ViewMode = "resumen" | "ubigeos" | "diagnosticos" | "ipress" | "seguros" | "servicios" | "coberturas";
+  // Base de datos: Atenciones de Cobertura de Enfermedad Renal Crónica
+  enfermedadRenal: [
+    { id: 1, estadio: "Estadio 5 - Hemodiálisis", provincia: "Lima", distrito: "Villa El Salvador", centro: "Hospital María Auxiliadora", edad: 58, seguroSIS: "SIS Gratuito", costo: 28000, sesiones: 36, sexo: "Hombre", fecha: "2024-01" },
+    { id: 2, estadio: "Estadio 4 - Pre-diálisis", provincia: "Arequipa", distrito: "Yanahuara", centro: "Hospital Goyeneche", edad: 62, seguroSIS: "SIS Independiente", costo: 15000, sesiones: 0, sexo: "Mujer", fecha: "2024-01" },
+    { id: 3, estadio: "Estadio 5 - Diálisis Peritoneal", provincia: "Lima", distrito: "Los Olivos", centro: "Hospital Emergencias Grau", edad: 55, seguroSIS: "SIS Gratuito", costo: 22000, sesiones: 30, sexo: "Hombre", fecha: "2024-02" },
+    { id: 4, estadio: "Estadio 5 - Hemodiálisis", provincia: "Cusco", distrito: "Cusco", centro: "Hospital Regional Cusco", edad: 65, seguroSIS: "SIS Emprendedor", costo: 29000, sesiones: 36, sexo: "Mujer", fecha: "2024-02" },
+    { id: 5, estadio: "Estadio 5 - Hemodiálisis", provincia: "Piura", distrito: "Castilla", centro: "Hospital Cayetano Heredia", edad: 60, seguroSIS: "SIS Gratuito", costo: 27000, sesiones: 36, sexo: "Hombre", fecha: "2024-03" },
+    { id: 6, estadio: "Estadio 4 - Pre-diálisis", provincia: "Lima", distrito: "San Juan de Miraflores", centro: "Hospital María Auxiliadora", edad: 59, seguroSIS: "SIS Independiente", costo: 16000, sesiones: 0, sexo: "Mujer", fecha: "2024-03" },
+    { id: 7, estadio: "Estadio 5 - Diálisis Peritoneal", provincia: "Arequipa", distrito: "Cercado", centro: "Hospital Honorio Delgado", edad: 57, seguroSIS: "SIS Gratuito", costo: 23000, sesiones: 30, sexo: "Hombre", fecha: "2024-04" },
+    { id: 8, estadio: "Estadio 5 - Hemodiálisis", provincia: "Lima", distrito: "Comas", centro: "Hospital Sergio Bernales", edad: 63, seguroSIS: "SIS Emprendedor", costo: 28500, sesiones: 36, sexo: "Mujer", fecha: "2024-04" },
+  ],
+
+  // Base de datos: Atenciones de Cobertura Oncológica
+  coberturaOncologica: [
+    { id: 1, tipoCancel: "Cáncer de Mama", provincia: "Lima", distrito: "San Borja", centro: "Instituto Nacional de Enfermedades Neoplásicas", edad: 45, seguroSIS: "SIS Emprendedor", costo: 85000, tratamiento: "Quimioterapia", sexo: "Mujer", fecha: "2024-01" },
+    { id: 2, tipoCancel: "Cáncer de Próstata", provincia: "Lima", distrito: "Jesús María", centro: "Hospital Rebagliati", edad: 68, seguroSIS: "SIS Independiente", costo: 72000, tratamiento: "Radioterapia", sexo: "Hombre", fecha: "2024-01" },
+    { id: 3, tipoCancel: "Cáncer de Pulmón", provincia: "Arequipa", distrito: "Arequipa", centro: "Hospital Goyeneche", edad: 62, seguroSIS: "SIS Gratuito", costo: 95000, tratamiento: "Quimioterapia", sexo: "Hombre", fecha: "2024-02" },
+    { id: 4, tipoCancel: "Cáncer de Colon", provincia: "Lima", distrito: "Lince", centro: "Hospital Almenara", edad: 58, seguroSIS: "SIS Emprendedor", costo: 78000, tratamiento: "Cirugía + Quimio", sexo: "Mujer", fecha: "2024-02" },
+    { id: 5, tipoCancel: "Cáncer de Mama", provincia: "Cusco", distrito: "Cusco", centro: "Hospital Regional Cusco", edad: 42, seguroSIS: "SIS Gratuito", costo: 82000, tratamiento: "Quimioterapia", sexo: "Mujer", fecha: "2024-03" },
+    { id: 6, tipoCancel: "Leucemia", provincia: "Lima", distrito: "Surquillo", centro: "Instituto Nacional de Enfermedades Neoplásicas", edad: 28, seguroSIS: "SIS Gratuito", costo: 125000, tratamiento: "Quimioterapia", sexo: "Hombre", fecha: "2024-03" },
+    { id: 7, tipoCancel: "Cáncer de Estómago", provincia: "Piura", distrito: "Piura", centro: "Hospital Cayetano Heredia", edad: 55, seguroSIS: "SIS Independiente", costo: 68000, tratamiento: "Cirugía", sexo: "Hombre", fecha: "2024-04" },
+    { id: 8, tipoCancel: "Cáncer de Pulmón", provincia: "Lima", distrito: "Magdalena", centro: "Hospital Rebagliati", edad: 65, seguroSIS: "SIS Emprendedor", costo: 98000, tratamiento: "Radioterapia", sexo: "Mujer", fecha: "2024-04" },
+  ],
+};
+
+const COLORS = ["#f97316", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f43f5e"];
 
 function App() {
-  const { ubigeos, renaes, tiposSeguro, diagnosticos, gruposCobertura, servicios, loading, error } = useApiData();
-  const [viewMode, setViewMode] = useState<ViewMode>("resumen");
-  const [searchQuery, setSearchQuery] = useState("");
+  // Estados para filtros
+  const [selectedDatabase, setSelectedDatabase] = useState<string>("todas");
+  const [selectedProvincia, setSelectedProvincia] = useState<string>("todas");
+  const [selectedDistrito, setSelectedDistrito] = useState<string>("todos");
+  const [selectedCentro, setSelectedCentro] = useState<string>("todos");
+  const [selectedRangoEdad, setSelectedRangoEdad] = useState<string>("todos");
+  const [selectedSexo, setSelectedSexo] = useState<string>("todos");
+  const [selectedSeguroSIS, setSelectedSeguroSIS] = useState<string>("todos");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<string>("2024");
 
-  // --- Filtros globales ---
-  const [filterRegion, setFilterRegion] = useState("todas");
-  const [filterDepartamento, setFilterDepartamento] = useState("todos");
-  const [filterProvincia, setFilterProvincia] = useState("todas");
+  // Combinar todas las bases de datos
+  const allData = useMemo(() => {
+    return [
+      ...mockDatabase.enfermedadesRaras.map(item => ({ ...item, categoria: "Enfermedades Raras y Trasplantes", tipo: item.enfermedad })),
+      ...mockDatabase.enfermedadRenal.map(item => ({ ...item, categoria: "Enfermedad Renal Crónica", tipo: item.estadio })),
+      ...mockDatabase.coberturaOncologica.map(item => ({ ...item, categoria: "Cobertura Oncológica", tipo: item.tipoCancel })),
+    ];
+  }, []);
 
-  // --- Valores únicos de Ubigeo para filtros ---
-  const regions = useMemo(() => {
-    const set = new Set(ubigeos.map(u => u.region).filter(Boolean));
-    return ["todas", ...Array.from(set).sort()];
-  }, [ubigeos]);
+  // Obtener valores únicos para filtros
+  const provincias = useMemo(() => ["todas", ...new Set(allData.map(item => item.provincia))], [allData]);
+  const distritos = useMemo(() => {
+    if (selectedProvincia === "todas") return ["todos"];
+    return ["todos", ...new Set(allData.filter(item => item.provincia === selectedProvincia).map(item => item.distrito))];
+  }, [allData, selectedProvincia]);
+  const centros = useMemo(() => ["todos", ...new Set(allData.map(item => item.centro))], [allData]);
+  const seguros = useMemo(() => ["todos", ...new Set(allData.map(item => item.seguroSIS))], [allData]);
 
-  const departamentos = useMemo(() => {
-    const filtered = filterRegion === "todas"
-      ? ubigeos
-      : ubigeos.filter(u => u.region === filterRegion);
-    const set = new Set(filtered.map(u => u.departamento).filter(Boolean));
-    return ["todos", ...Array.from(set).sort()];
-  }, [ubigeos, filterRegion]);
+  // Función para filtrar datos
+  const filteredData = useMemo(() => {
+    return allData.filter(item => {
+      const matchDatabase = selectedDatabase === "todas" || item.categoria === selectedDatabase;
+      const matchCategory = selectedCategory === null || item.categoria === selectedCategory;
+      const matchProvincia = selectedProvincia === "todas" || item.provincia === selectedProvincia;
+      const matchDistrito = selectedDistrito === "todos" || item.distrito === selectedDistrito;
+      const matchCentro = selectedCentro === "todos" || item.centro === selectedCentro;
+      const matchSeguro = selectedSeguroSIS === "todos" || item.seguroSIS === selectedSeguroSIS;
+      const matchSexo = selectedSexo === "todos" || item.sexo === selectedSexo;
 
-  const provincias = useMemo(() => {
-    const filtered = ubigeos.filter(u => {
-      if (filterRegion !== "todas" && u.region !== filterRegion) return false;
-      if (filterDepartamento !== "todos" && u.departamento !== filterDepartamento) return false;
-      return true;
+      let matchEdad = true;
+      if (selectedRangoEdad === "0-18") matchEdad = item.edad <= 18;
+      else if (selectedRangoEdad === "19-40") matchEdad = item.edad >= 19 && item.edad <= 40;
+      else if (selectedRangoEdad === "41-60") matchEdad = item.edad >= 41 && item.edad <= 60;
+      else if (selectedRangoEdad === "60+") matchEdad = item.edad > 60;
+
+      return matchDatabase && matchCategory && matchProvincia && matchDistrito && matchCentro && matchSeguro && matchSexo && matchEdad;
     });
-    const set = new Set(filtered.map(u => u.provincia).filter(Boolean));
-    return ["todas", ...Array.from(set).sort()];
-  }, [ubigeos, filterRegion, filterDepartamento]);
+  }, [allData, selectedDatabase, selectedCategory, selectedProvincia, selectedDistrito, selectedCentro, selectedSeguroSIS, selectedSexo, selectedRangoEdad]);
 
-  // --- Filtrar Ubigeos ---
-  const ubigeosFiltrados = useMemo(() => {
-    return ubigeos.filter(u => {
-      if (filterRegion !== "todas" && u.region !== filterRegion) return false;
-      if (filterDepartamento !== "todos" && u.departamento !== filterDepartamento) return false;
-      if (filterProvincia !== "todas" && u.provincia !== filterProvincia) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return u.departamento.toLowerCase().includes(q) ||
-               u.provincia.toLowerCase().includes(q) ||
-               u.distrito.toLowerCase().includes(q) ||
-               u.region.toLowerCase().includes(q);
-      }
-      return true;
-    });
-  }, [ubigeos, filterRegion, filterDepartamento, filterProvincia, searchQuery]);
+  // Métricas calculadas
+  const totalCosto = useMemo(() => filteredData.reduce((sum, item) => sum + item.costo, 0), [filteredData]);
+  const totalPacientes = useMemo(() => filteredData.length, [filteredData]);
+  const costoPromedio = useMemo(() => totalPacientes > 0 ? totalCosto / totalPacientes : 0, [totalCosto, totalPacientes]);
 
-  // --- Filtrar Renaes (IPRESS) ---
-  const renaesFiltrados = useMemo(() => {
-    return renaes.filter(r => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return r.ipress.toLowerCase().includes(q) || r.renaes.toLowerCase().includes(q);
-      }
-      return true;
-    });
-  }, [renaes, searchQuery]);
-
-  // --- Filtrar Diagnósticos ---
-  const diagnosticosFiltrados = useMemo(() => {
-    return diagnosticos.filter(d => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return d.diagnostico.toLowerCase().includes(q) || d.codigoDiagnostico.toLowerCase().includes(q);
-      }
-      return true;
-    });
-  }, [diagnosticos, searchQuery]);
-
-  // --- Filtrar Seguros ---
-  const segurosFiltrados = useMemo(() => {
-    return tiposSeguro.filter(t => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return t.tipoSeguro.toLowerCase().includes(q) || t.idTipoSeguro.toLowerCase().includes(q);
-      }
-      return true;
-    });
-  }, [tiposSeguro, searchQuery]);
-
-  // --- Filtrar Servicios ---
-  const serviciosFiltrados = useMemo(() => {
-    return servicios.filter(s => {
-      if (searchQuery) {
-        return s.servicio.toLowerCase().includes(searchQuery.toLowerCase());
-      }
-      return true;
-    });
-  }, [servicios, searchQuery]);
-
-  // --- Filtrar Grupo Cobertura ---
-  const coberturasFiltradas = useMemo(() => {
-    return gruposCobertura.filter(g => {
-      if (searchQuery) {
-        return g.grupoCobertura.toLowerCase().includes(searchQuery.toLowerCase());
-      }
-      return true;
-    });
-  }, [gruposCobertura, searchQuery]);
-
-  // --- Estadísticas de Ubigeo ---
-  const statsUbigeo = useMemo(() => ({
-    total: ubigeos.length,
-    regions: new Set(ubigeos.map(u => u.region)).size,
-    departamentos: new Set(ubigeos.map(u => u.departamento)).size,
-    provincias: new Set(ubigeos.map(u => u.provincia)).size,
-    distritos: new Set(ubigeos.map(u => u.distrito)).size,
-  }), [ubigeos]);
-
-  const distribucionProvincias = useMemo(() => {
-    const grouped = ubigeos.reduce((acc, u) => {
-      const key = `${u.departamento}`;
-      if (!acc[key]) acc[key] = { name: key, provincias: new Set(), distritos: 0 };
-      acc[key].provincias.add(u.provincia);
-      acc[key].distritos += 1;
+  // Datos para gráficos
+  const datosPorCategoria = useMemo(() => {
+    const grouped = filteredData.reduce((acc, item) => {
+      const cat = item.categoria;
+      if (!acc[cat]) acc[cat] = { categoria: cat, costo: 0, casos: 0 };
+      acc[cat].costo += item.costo;
+      acc[cat].casos += 1;
       return acc;
-    }, {} as Record<string, { name: string; provincias: Set<string>; distritos: number }>);
-    return Object.values(grouped)
-      .map(g => ({ name: g.name, provincias: g.provincias.size, distritos: g.distritos }))
-      .sort((a, b) => b.distritos - a.distritos);
-  }, [ubigeos]);
+    }, {} as Record<string, { categoria: string; costo: number; casos: number }>);
+    return Object.values(grouped);
+  }, [filteredData]);
 
-  const distribucionRegiones = useMemo(() => {
-    const grouped = ubigeos.reduce((acc, u) => {
-      const key = u.region || "Sin región";
-      if (!acc[key]) acc[key] = { name: key, count: 0 };
-      acc[key].count += 1;
+  const datosPorProvincia = useMemo(() => {
+    const grouped = filteredData.reduce((acc, item) => {
+      if (!acc[item.provincia]) acc[item.provincia] = { provincia: item.provincia, costo: 0, casos: 0 };
+      acc[item.provincia].costo += item.costo;
+      acc[item.provincia].casos += 1;
       return acc;
-    }, {} as Record<string, { name: string; count: number }>);
-    return Object.values(grouped).sort((a, b) => b.count - a.count);
-  }, [ubigeos]);
+    }, {} as Record<string, { provincia: string; costo: number; casos: number }>);
+    return Object.values(grouped).sort((a, b) => b.costo - a.costo);
+  }, [filteredData]);
 
-  const resetFilters = () => {
-    setFilterRegion("todas");
-    setFilterDepartamento("todos");
-    setFilterProvincia("todas");
-    setSearchQuery("");
+  const datosPorDistrito = useMemo(() => {
+    const grouped = filteredData.reduce((acc, item) => {
+      const key = `${item.distrito}, ${item.provincia}`;
+      if (!acc[key]) acc[key] = { distrito: key, costo: 0, casos: 0 };
+      acc[key].costo += item.costo;
+      acc[key].casos += 1;
+      return acc;
+    }, {} as Record<string, { distrito: string; costo: number; casos: number }>);
+    return Object.values(grouped).sort((a, b) => b.casos - a.casos).slice(0, 10);
+  }, [filteredData]);
+
+  const datosPorSeguroSIS = useMemo(() => {
+    const grouped = filteredData.reduce((acc, item) => {
+      if (!acc[item.seguroSIS]) acc[item.seguroSIS] = { seguro: item.seguroSIS, costo: 0, casos: 0 };
+      acc[item.seguroSIS].costo += item.costo;
+      acc[item.seguroSIS].casos += 1;
+      return acc;
+    }, {} as Record<string, { seguro: string; costo: number; casos: number }>);
+    return Object.values(grouped);
+  }, [filteredData]);
+
+  const datosPorDiagnostico = useMemo(() => {
+    const grouped = filteredData.reduce((acc, item) => {
+      const key = item.tipo || "Sin diagnóstico";
+      if (!acc[key]) acc[key] = { diagnostico: key, atenciones: 0, costo: 0 };
+      acc[key].atenciones += 1;
+      acc[key].costo += item.costo;
+      return acc;
+    }, {} as Record<string, { diagnostico: string; atenciones: number; costo: number }>);
+
+    return Object.values(grouped).sort((a, b) => b.atenciones - a.atenciones).slice(0, 8);
+  }, [filteredData]);
+
+  const datosPorCentro = useMemo(() => {
+    const grouped = filteredData.reduce((acc, item) => {
+      if (!acc[item.centro]) acc[item.centro] = { centro: item.centro, atenciones: 0, costo: 0 };
+      acc[item.centro].atenciones += 1;
+      acc[item.centro].costo += item.costo;
+      return acc;
+    }, {} as Record<string, { centro: string; atenciones: number; costo: number }>);
+
+    return Object.values(grouped).sort((a, b) => b.atenciones - a.atenciones).slice(0, 8);
+  }, [filteredData]);
+
+  const datosPorEdad = useMemo(() => {
+    const rangos = [
+      { rango: "0-18 años", min: 0, max: 18 },
+      { rango: "19-40 años", min: 19, max: 40 },
+      { rango: "41-60 años", min: 41, max: 60 },
+      { rango: "60+ años", min: 61, max: 150 },
+    ];
+
+    return rangos.map(r => {
+      const casos = filteredData.filter(item => item.edad >= r.min && item.edad <= r.max);
+      return {
+        rango: r.rango,
+        casos: casos.length,
+        costo: casos.reduce((sum, item) => sum + item.costo, 0),
+      };
+    });
+  }, [filteredData]);
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat("es-PE", {
+      style: "currency",
+      currency: "PEN",
+      minimumFractionDigits: 0,
+    }).format(value);
   };
 
-  const activeFilters = filterRegion !== "todas" || filterDepartamento !== "todos" || filterProvincia !== "todas" || searchQuery !== "";
-
-  // Loading state
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="h-14 w-14 animate-spin text-blue-600 mx-auto mb-5" />
-          <h2 className="text-2xl font-semibold text-gray-700">Cargando Dashboard FISSAL</h2>
-          <p className="text-sm text-gray-500 mt-2">Conectando con la base de datos...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Error state
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center max-w-md p-8">
-          <AlertCircle className="h-16 w-16 text-red-500 mx-auto mb-5" />
-          <h2 className="text-2xl font-semibold text-red-700">Error de Conexión</h2>
-          <p className="text-gray-600 mt-3 mb-6">{error}</p>
-          <div className="bg-gray-100 rounded-lg p-4 text-left text-sm">
-            <p className="font-medium text-gray-700 mb-2">Posibles causas:</p>
-            <ul className="list-disc list-inside space-y-1 text-gray-600">
-              <li>El servidor backend no está disponible</li>
-              <li>Problemas de red o CORS</li>
-              <li>El servicio en Render está en reposo</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const renderResumen = () => (
-    <div className="space-y-8">
-      {/* Hero Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-500 rounded-lg">
-                <Globe className="h-5 w-5 text-white" />
-              </div>
-              <CardTitle className="text-sm font-medium text-blue-800">Ubicaciones</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-blue-700">{statsUbigeo.total.toLocaleString()}</div>
-            <div className="flex gap-3 mt-2 text-xs text-blue-600">
-              <span>{statsUbigeo.departamentos} deptos.</span>
-              <span>·</span>
-              <span>{statsUbigeo.provincias} provs.</span>
-              <span>·</span>
-              <span>{statsUbigeo.distritos} distritos</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-emerald-50 to-emerald-100 border-emerald-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-emerald-500 rounded-lg">
-                <Hospital className="h-5 w-5 text-white" />
-              </div>
-              <CardTitle className="text-sm font-medium text-emerald-800">IPRESS (Centros de Salud)</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-emerald-700">{renaes.length.toLocaleString()}</div>
-            <p className="text-xs text-emerald-600 mt-2">Establecimientos de salud registrados</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-500 rounded-lg">
-                <Activity className="h-5 w-5 text-white" />
-              </div>
-              <CardTitle className="text-sm font-medium text-purple-800">Diagnósticos</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-purple-700">{diagnosticos.length.toLocaleString()}</div>
-            <p className="text-xs text-purple-600 mt-2">Códigos CIE registrados</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <Card className="bg-gradient-to-br from-amber-50 to-amber-100 border-amber-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-500 rounded-lg">
-                <Shield className="h-5 w-5 text-white" />
-              </div>
-              <CardTitle className="text-sm font-medium text-amber-800">Tipos de Seguro</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-amber-700">{tiposSeguro.length}</div>
-            <p className="text-xs text-amber-600 mt-2">Modalidades de aseguramiento SIS</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-rose-50 to-rose-100 border-rose-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-rose-500 rounded-lg">
-                <Stethoscope className="h-5 w-5 text-white" />
-              </div>
-              <CardTitle className="text-sm font-medium text-rose-800">Servicios</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-rose-700">{servicios.length}</div>
-            <p className="text-xs text-rose-600 mt-2">Tipos de servicio médico</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-cyan-50 to-cyan-100 border-cyan-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-cyan-500 rounded-lg">
-                <Layers className="h-5 w-5 text-white" />
-              </div>
-              <CardTitle className="text-sm font-medium text-cyan-800">Grupos de Cobertura</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-cyan-700">{gruposCobertura.length}</div>
-            <p className="text-xs text-cyan-600 mt-2">Categorías de cobertura activas</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Distribución Geográfica</CardTitle>
-            <CardDescription>Cantidad de distritos por departamento</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={distribucionProvincias.slice(0, 15)} layout="vertical" margin={{ left: 100 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" />
-                <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(value: number) => [value.toLocaleString(), "Distritos"]} />
-                <Legend />
-                <Bar dataKey="distritos" fill="#3b82f6" name="Distritos" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Distribución por Región</CardTitle>
-            <CardDescription>Ubicaciones agrupadas por región natural</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={400}>
-              <PieChart>
-                <Pie
-                  data={distribucionRegiones}
-                  dataKey="count"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={130}
-                  label={({ name, count }: { name: string; count: number }) => `${name}: ${count}`}
-                >
-                  {distribucionRegiones.map((_entry: unknown, index: number) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value: number) => [value.toLocaleString(), "Ubicaciones"]} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-
-  const renderUbigeos = () => (
-    <div className="space-y-6">
-      {/* Filtros rápidos Ubigeo */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label className="text-xs font-medium text-gray-600 mb-1.5 block">Región</label>
-          <Select value={filterRegion} onValueChange={(v) => { setFilterRegion(v); setFilterDepartamento("todos"); setFilterProvincia("todas"); }}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {regions.map(r => (
-                <SelectItem key={r} value={r}>{r === "todas" ? "Todas las regiones" : r}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs font-medium text-gray-600 mb-1.5 block">Departamento</label>
-          <Select value={filterDepartamento} onValueChange={(v) => { setFilterDepartamento(v); setFilterProvincia("todas"); }}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {departamentos.map(d => (
-                <SelectItem key={d} value={d}>{d === "todos" ? "Todos los departamentos" : d}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs font-medium text-gray-600 mb-1.5 block">Provincia</label>
-          <Select value={filterProvincia} onValueChange={setFilterProvincia}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {provincias.map(p => (
-                <SelectItem key={p} value={p}>{p === "todas" ? "Todas las provincias" : p}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* Tabla de Ubigeos */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-lg">Catálogo de Ubicaciones</CardTitle>
-              <CardDescription>{ubigeosFiltrados.length} de {ubigeos.length} registros</CardDescription>
-            </div>
-            <Badge variant="outline" className="text-xs">
-              {new Set(ubigeosFiltrados.map(u => u.departamento)).size} deptos · {new Set(ubigeosFiltrados.map(u => u.provincia)).size} provs
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 sticky top-0">
-                <tr className="text-left text-xs text-gray-500 uppercase">
-                  <th className="py-3 px-4 font-semibold">Código</th>
-                  <th className="py-3 px-4 font-semibold">Región</th>
-                  <th className="py-3 px-4 font-semibold">Departamento</th>
-                  <th className="py-3 px-4 font-semibold">Provincia</th>
-                  <th className="py-3 px-4 font-semibold">Distrito</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ubigeosFiltrados.map((u) => (
-                  <tr key={u.ubigeo} className="border-b hover:bg-blue-50 transition-colors">
-                    <td className="py-2.5 px-4 font-mono text-xs text-gray-500">{u.ubigeo}</td>
-                    <td className="py-2.5 px-4">
-                      <Badge variant="secondary" className="text-xs bg-blue-50 text-blue-700">{u.region}</Badge>
-                    </td>
-                    <td className="py-2.5 px-4 font-medium">{u.departamento}</td>
-                    <td className="py-2.5 px-4">{u.provincia}</td>
-                    <td className="py-2.5 px-4">{u.distrito}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-
-  const renderDiagnosticos = () => (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="text-lg">Catálogo de Diagnósticos (CIE)</CardTitle>
-            <CardDescription>{diagnosticosFiltrados.length} de {diagnosticos.length} diagnósticos registrados</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 sticky top-0">
-              <tr className="text-left text-xs text-gray-500 uppercase">
-                <th className="py-3 px-4 font-semibold">ID</th>
-                <th className="py-3 px-4 font-semibold">Código</th>
-                <th className="py-3 px-4 font-semibold">Diagnóstico</th>
-              </tr>
-            </thead>
-            <tbody>
-              {diagnosticosFiltrados.map((d) => (
-                <tr key={d.idDiagnostico} className="border-b hover:bg-purple-50 transition-colors">
-                  <td className="py-2.5 px-4 text-gray-500">{d.idDiagnostico}</td>
-                  <td className="py-2.5 px-4">
-                    <Badge variant="outline" className="font-mono text-xs bg-purple-50 text-purple-700 border-purple-200">
-                      {d.codigoDiagnostico}
-                    </Badge>
-                  </td>
-                  <td className="py-2.5 px-4">{d.diagnostico}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  );
-
-  const renderIpress = () => (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="text-lg">Catálogo IPRESS</CardTitle>
-            <CardDescription>{renaesFiltrados.length} de {renaes.length} centros de salud registrados</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 sticky top-0">
-              <tr className="text-left text-xs text-gray-500 uppercase">
-                <th className="py-3 px-4 font-semibold">ID</th>
-                <th className="py-3 px-4 font-semibold">Código RENAES</th>
-                <th className="py-3 px-4 font-semibold">Nombre IPRESS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {renaesFiltrados.map((r) => (
-                <tr key={r.idRenaes} className="border-b hover:bg-emerald-50 transition-colors">
-                  <td className="py-2.5 px-4 text-gray-500">{r.idRenaes}</td>
-                  <td className="py-2.5 px-4">
-                    <Badge variant="outline" className="font-mono text-xs bg-emerald-50 text-emerald-700 border-emerald-200">
-                      {r.renaes}
-                    </Badge>
-                  </td>
-                  <td className="py-2.5 px-4">{r.ipress}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  );
-
-  const renderSeguros = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Tipos de Seguro SIS</CardTitle>
-          <CardDescription>{segurosFiltrados.length} modalidades de aseguramiento</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {segurosFiltrados.map((t) => (
-              <div key={t.idSeguro} className="flex items-center justify-between p-3 bg-amber-50 rounded-lg border border-amber-100">
-                <div className="flex items-center gap-3">
-                  <Shield className="h-4 w-4 text-amber-500" />
-                  <div>
-                    <span className="font-medium text-sm">{t.tipoSeguro}</span>
-                    <span className="text-xs text-gray-500 ml-2">({t.idTipoSeguro})</span>
-                  </div>
-                </div>
-                <Badge variant="outline" className="text-xs bg-white">ID: {t.idSeguro}</Badge>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Servicios Médicos</CardTitle>
-          <CardDescription>{serviciosFiltrados.length} tipos de servicio</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {serviciosFiltrados.map((s) => (
-              <div key={s.idServicio} className="flex items-center justify-between p-3 bg-rose-50 rounded-lg border border-rose-100">
-                <div className="flex items-center gap-3">
-                  <Stethoscope className="h-4 w-4 text-rose-500" />
-                  <span className="font-medium text-sm">{s.servicio}</span>
-                </div>
-                <Badge variant="outline" className="text-xs bg-white">ID: {s.idServicio}</Badge>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="lg:col-span-2">
-        <CardHeader>
-          <CardTitle className="text-lg">Grupos de Cobertura</CardTitle>
-          <CardDescription>{coberturasFiltradas.length} categorías de cobertura</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {coberturasFiltradas.map((g) => (
-              <div key={g.idGrupoCobertura} className="flex items-center gap-3 p-3 bg-cyan-50 rounded-lg border border-cyan-100">
-                <Layers className="h-4 w-4 text-cyan-500 shrink-0" />
-                <span className="font-medium text-sm">{g.grupoCobertura}</span>
-                <Badge variant="outline" className="text-xs bg-white ml-auto">ID: {g.idGrupoCobertura}</Badge>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-
-  const totalRecords = ubigeos.length + renaes.length + diagnosticos.length + tiposSeguro.length + servicios.length + gruposCobertura.length;
+  const resetFilters = () => {
+    setSelectedDatabase("todas");
+    setSelectedProvincia("todas");
+    setSelectedDistrito("todos");
+    setSelectedCentro("todos");
+    setSelectedRangoEdad("todos");
+    setSelectedSexo("todos");
+    setSelectedSeguroSIS("todos");
+    setSelectedCategory(null);
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-4">
-              <div className="bg-blue-600 text-white p-2 rounded-lg">
-                <Building2 className="h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">Dashboard FISSAL</h1>
-                <p className="text-xs text-gray-500">
-                  Fondo Intangible Solidario de Salud
-                </p>
-              </div>
+      <header className="bg-white border-b border-gray-200 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-blue-600">Dashboard FISSAL</h1>
+              <p className="text-sm text-gray-600 mt-1">
+                Fondo Intangible Solidario de Salud - Análisis Integral de Coberturas
+              </p>
             </div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs px-3 py-1.5">
-                {totalRecords.toLocaleString()} registros totales
+            <div className="flex gap-3 items-center">
+              <Badge variant="outline" className="text-sm">
+                {totalPacientes} registros encontrados
               </Badge>
-              <Badge className="bg-green-100 text-green-700 border-green-200 text-xs px-3 py-1.5">
-                {renaes.length} IPRESS
-              </Badge>
-              <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-xs px-3 py-1.5">
-                {diagnosticos.length} diagnósticos
-              </Badge>
+              <Select value={selectedYear} onValueChange={setSelectedYear}>
+                <SelectTrigger className="w-32">
+                  <SelectValue placeholder="Año" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="2024">2024</SelectItem>
+                  <SelectItem value="2023">2023</SelectItem>
+                  <SelectItem value="2022">2022</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Barra de búsqueda global */}
-        <div className="mb-6">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Buscar en todo el catálogo..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-10 h-11 bg-white border-gray-200"
-            />
-            {searchQuery && (
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Panel de Filtros */}
+        <Card className="mb-8 border-blue-200">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Filter className="h-5 w-5 text-blue-600" />
+                <CardTitle>Filtros de Búsqueda</CardTitle>
+              </div>
               <button
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
+                onClick={resetFilters}
+                className="text-sm text-blue-600 hover:text-blue-800 underline"
               >
-                ✕
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Navegación principal */}
-        <div className="mb-6">
-          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-            <TabsList className="w-full justify-start bg-white border border-gray-200 p-1 rounded-lg overflow-x-auto">
-              <TabsTrigger value="resumen" className="flex items-center gap-2 data-[state=active]:bg-blue-600 data-[state=active]:text-white">
-                <Activity className="h-4 w-4" />
-                <span className="hidden sm:inline">Resumen</span>
-              </TabsTrigger>
-              <TabsTrigger value="ubigeos" className="flex items-center gap-2 data-[state=active]:bg-blue-600 data-[state=active]:text-white">
-                <MapPin className="h-4 w-4" />
-                <span className="hidden sm:inline">Ubicaciones</span>
-                <Badge variant="secondary" className="ml-1 text-xs bg-gray-100">{ubigeos.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="diagnosticos" className="flex items-center gap-2 data-[state=active]:bg-blue-600 data-[state=active]:text-white">
-                <Activity className="h-4 w-4" />
-                <span className="hidden sm:inline">Diagnósticos</span>
-                <Badge variant="secondary" className="ml-1 text-xs bg-gray-100">{diagnosticos.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="ipress" className="flex items-center gap-2 data-[state=active]:bg-blue-600 data-[state=active]:text-white">
-                <Hospital className="h-4 w-4" />
-                <span className="hidden sm:inline">IPRESS</span>
-                <Badge variant="secondary" className="ml-1 text-xs bg-gray-100">{renaes.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="seguros" className="flex items-center gap-2 data-[state=active]:bg-blue-600 data-[state=active]:text-white">
-                <Shield className="h-4 w-4" />
-                <span className="hidden sm:inline">Seguros y Servicios</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-
-        {/* Filtros contextuales para Ubigeo */}
-        {viewMode === "ubigeos" && (
-          <div className="mb-4 flex items-center gap-3">
-            <Filter className="h-4 w-4 text-gray-400" />
-            <span className="text-xs text-gray-500 font-medium">Filtros geográficos:</span>
-            {activeFilters && (
-              <button onClick={resetFilters} className="text-xs text-blue-600 hover:text-blue-800 underline ml-2">
                 Limpiar filtros
               </button>
-            )}
-          </div>
-        )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Base de Datos</label>
+                <Select value={selectedDatabase} onValueChange={setSelectedDatabase}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todas">Todas las Bases</SelectItem>
+                    <SelectItem value="Enfermedades Raras y Trasplantes">Enf. Raras y Trasplantes</SelectItem>
+                    <SelectItem value="Enfermedad Renal Crónica">Enfermedad Renal Crónica</SelectItem>
+                    <SelectItem value="Cobertura Oncológica">Cobertura Oncológica</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-        {/* Contenido según vista */}
-        {viewMode === "resumen" && renderResumen()}
-        {viewMode === "ubigeos" && renderUbigeos()}
-        {viewMode === "diagnosticos" && renderDiagnosticos()}
-        {viewMode === "ipress" && renderIpress()}
-        {viewMode === "seguros" && renderSeguros()}
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Provincia</label>
+                <Select value={selectedProvincia} onValueChange={(value) => {
+                  setSelectedProvincia(value);
+                  setSelectedDistrito("todos");
+                }}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {provincias.map(p => (
+                      <SelectItem key={p} value={p}>{p === "todas" ? "Todas" : p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Distrito</label>
+                <Select value={selectedDistrito} onValueChange={setSelectedDistrito}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {distritos.map(d => (
+                      <SelectItem key={d} value={d}>{d === "todos" ? "Todos" : d}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Centro de Salud</label>
+                <Select value={selectedCentro} onValueChange={setSelectedCentro}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {centros.map(c => (
+                      <SelectItem key={c} value={c}>{c === "todos" ? "Todos" : c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Rango de Edad</label>
+                <Select value={selectedRangoEdad} onValueChange={setSelectedRangoEdad}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todas las edades</SelectItem>
+                    <SelectItem value="0-18">0-18 años</SelectItem>
+                    <SelectItem value="19-40">19-40 años</SelectItem>
+                    <SelectItem value="41-60">41-60 años</SelectItem>
+                    <SelectItem value="60+">60+ años</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Sexo</label>
+                <Select value={selectedSexo} onValueChange={setSelectedSexo}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos</SelectItem>
+                    <SelectItem value="Hombre">Hombre</SelectItem>
+                    <SelectItem value="Mujer">Mujer</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-gray-700 mb-1.5 block">Tipo de Seguro SIS</label>
+                <Select value={selectedSeguroSIS} onValueChange={setSelectedSeguroSIS}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {seguros.map(s => (
+                      <SelectItem key={s} value={s}>{s === "todos" ? "Todos" : s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Cards de métricas principales */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <Card className="border-l-4 border-l-orange-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Costo Total</CardTitle>
+              <DollarSign className="h-4 w-4 text-orange-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{formatCurrency(totalCosto)}</div>
+              <p className="text-xs text-gray-500 mt-1">Según filtros aplicados</p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-l-4 border-l-blue-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Total Atenciones</CardTitle>
+              <Users className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{totalPacientes}</div>
+              <p className="text-xs text-gray-500 mt-1">Casos registrados</p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-l-4 border-l-green-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Costo Promedio</CardTitle>
+              <Activity className="h-4 w-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{formatCurrency(costoPromedio)}</div>
+              <p className="text-xs text-gray-500 mt-1">Por atención</p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-l-4 border-l-purple-500">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Categorías</CardTitle>
+              <Hospital className="h-4 w-4 text-purple-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{datosPorCategoria.length}</div>
+              <p className="text-xs text-gray-500 mt-1">Bases de datos activas</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Gráficos Comparativos por Defecto */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <Card>
+            <CardHeader>
+              <CardTitle>Prevalencia por Provincia</CardTitle>
+              <CardDescription>Distribución de casos según ubicación geográfica</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={datosPorProvincia}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="provincia" />
+                  <YAxis yAxisId="left" orientation="left" stroke="#3b82f6" />
+                  <YAxis yAxisId="right" orientation="right" stroke="#f97316" />
+                  <Tooltip
+                    formatter={(value: number, name: string) => {
+                      if (name === "costo") return formatCurrency(value);
+                      return value;
+                    }}
+                  />
+                  <Legend />
+                  <Bar yAxisId="left" dataKey="casos" fill="#3b82f6" name="Casos" />
+                  <Bar yAxisId="right" dataKey="costo" fill="#f97316" name="Costo Total" />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Distribución por Categoría</CardTitle>
+                  <CardDescription>Casos por base de datos FISSAL</CardDescription>
+                </div>
+                {selectedCategory && (
+                  <button
+                    onClick={() => setSelectedCategory(null)}
+                    className="text-sm text-blue-600 hover:text-blue-800 underline"
+                  >
+                    Ver todo
+                  </button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie
+                    data={datosPorCategoria}
+                    dataKey="casos"
+                    nameKey="categoria"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={100}
+                    label={(entry) => `${entry.casos}`}
+                    onClick={(entry) => {
+                      const categoryName = entry?.categoria;
+                      if (categoryName) {
+                        setSelectedCategory(prev => prev === categoryName ? null : categoryName);
+                      }
+                    }}
+                  >
+                    {datosPorCategoria.map((entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                        style={{ cursor: "pointer" }}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+              {selectedCategory && (
+                <p className="mt-3 text-sm text-gray-600">
+                  Mostrando solo: <span className="font-semibold text-blue-600">{selectedCategory}</span>
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <Card>
+            <CardHeader>
+              <CardTitle>Diagnósticos más frecuentes</CardTitle>
+              <CardDescription>Top de diagnósticos por número de atenciones</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={320}>
+                <BarChart data={datosPorDiagnostico} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis type="number" />
+                  <YAxis dataKey="diagnostico" type="category" width={160} />
+                  <Tooltip
+                    formatter={(value: number, name: string) => {
+                      if (name === "atenciones") return `${value} pacientes`;
+                      return value;
+                    }}
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload?.length) return null;
+                      const item = payload[0];
+                      const costo = item.payload?.costo;
+                      return (
+                        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 shadow-sm text-sm">
+                          <p className="font-semibold text-gray-800">{label}</p>
+                          <p className="text-blue-600">Atenciones: {item.value}</p>
+                          <p className="text-amber-600">Costo: {formatCurrency(costo || 0)}</p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Legend />
+                  <Bar dataKey="atenciones" fill="#2563eb" name="Atenciones" />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Centros de salud con más atenciones</CardTitle>
+              <CardDescription>Instituciones con mayor volumen de casos atendidos</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={320}>
+                <BarChart data={datosPorCentro} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis type="number" />
+                  <YAxis dataKey="centro" type="category" width={180} />
+                  <Tooltip
+                    formatter={(value: number, name: string) => {
+                      if (name === "atenciones") return `${value} pacientes`;
+                      return value;
+                    }}
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload?.length) return null;
+                      const item = payload[0];
+                      const costo = item.payload?.costo;
+                      return (
+                        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 shadow-sm text-sm">
+                          <p className="font-semibold text-gray-800">{label}</p>
+                          <p className="text-green-600">Atenciones: {item.value}</p>
+                          <p className="text-purple-600">Costo: {formatCurrency(costo || 0)}</p>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Legend />
+                  <Bar dataKey="atenciones" fill="#10b981" name="Atenciones" />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Tabs de análisis detallado */}
+        <Tabs defaultValue="distritos" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="distritos">Por Distrito</TabsTrigger>
+            <TabsTrigger value="seguro">Por Tipo de Seguro</TabsTrigger>
+            <TabsTrigger value="edad">Por Edad</TabsTrigger>
+            <TabsTrigger value="detalle">Detalle Completo</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="distritos" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Top 10 Distritos con Mayor Prevalencia</CardTitle>
+                <CardDescription>Comparación de casos por distrito</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={400}>
+                  <BarChart data={datosPorDistrito} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" />
+                    <YAxis dataKey="distrito" type="category" width={150} />
+                    <Tooltip formatter={(value: number, name: string) => {
+                      if (name === "costo") return formatCurrency(value);
+                      return value;
+                    }} />
+                    <Legend />
+                    <Bar dataKey="casos" fill="#10b981" name="Casos" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="seguro" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Distribución por Tipo de Seguro SIS</CardTitle>
+                  <CardDescription>Casos según modalidad de aseguramiento</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ResponsiveContainer width="100%" height={300}>
+                    <PieChart>
+                      <Pie
+                        data={datosPorSeguroSIS}
+                        dataKey="casos"
+                        nameKey="seguro"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={100}
+                        label
+                      >
+                        {datosPorSeguroSIS.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Costo por Tipo de Seguro</CardTitle>
+                  <CardDescription>Inversión según modalidad SIS</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ResponsiveContainer width="100%" height={300}>
+                    <BarChart data={datosPorSeguroSIS}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="seguro" angle={-15} textAnchor="end" height={100} />
+                      <YAxis tickFormatter={(value) => `S/${(value / 1000).toFixed(0)}k`} />
+                      <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                      <Bar dataKey="costo" fill="#8b5cf6" name="Costo Total" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="edad" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Prevalencia por Rango de Edad</CardTitle>
+                <CardDescription>Distribución de casos y costos según grupo etario</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={350}>
+                  <ComposedChart data={datosPorEdad}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="rango" />
+                    <YAxis yAxisId="left" orientation="left" stroke="#3b82f6" />
+                    <YAxis yAxisId="right" orientation="right" stroke="#f97316" tickFormatter={(value) => `S/${(value / 1000000).toFixed(1)}M`} />
+                    <Tooltip formatter={(value: number, name: string) => {
+                      if (name === "costo") return formatCurrency(value);
+                      return value;
+                    }} />
+                    <Legend />
+                    <Bar yAxisId="left" dataKey="casos" fill="#3b82f6" name="Casos" />
+                    <Line yAxisId="right" type="monotone" dataKey="costo" stroke="#f97316" strokeWidth={2} name="Costo Total" />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="detalle" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Tabla Detallada de Atenciones</CardTitle>
+                <CardDescription>Información completa de registros filtrados</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b bg-gray-50">
+                      <tr className="text-left">
+                        <th className="py-3 px-4 font-semibold">Categoría</th>
+                        <th className="py-3 px-4 font-semibold">Tipo/Enfermedad</th>
+                        <th className="py-3 px-4 font-semibold">Provincia</th>
+                        <th className="py-3 px-4 font-semibold">Distrito</th>
+                        <th className="py-3 px-4 font-semibold">Centro</th>
+                        <th className="py-3 px-4 font-semibold">Edad</th>
+                        <th className="py-3 px-4 font-semibold">Seguro SIS</th>
+                        <th className="py-3 px-4 font-semibold text-right">Costo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredData.slice(0, 20).map((item, index) => (
+                        <tr key={index} className="border-b last:border-0 hover:bg-gray-50">
+                          <td className="py-3 px-4">
+                            <Badge variant="outline" className="text-xs">
+                              {item.categoria}
+                            </Badge>
+                          </td>
+                          <td className="py-3 px-4 font-medium">{item.tipo}</td>
+                          <td className="py-3 px-4">{item.provincia}</td>
+                          <td className="py-3 px-4">{item.distrito}</td>
+                          <td className="py-3 px-4 text-xs">{item.centro}</td>
+                          <td className="py-3 px-4 text-center">{item.edad}</td>
+                          <td className="py-3 px-4 text-xs">{item.seguroSIS}</td>
+                          <td className="py-3 px-4 text-right font-semibold">{formatCurrency(item.costo)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {filteredData.length > 20 && (
+                    <p className="text-sm text-gray-500 mt-4 text-center">
+                      Mostrando 20 de {filteredData.length} registros
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </main>
     </div>
   );
