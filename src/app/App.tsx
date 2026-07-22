@@ -4,6 +4,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { Activity, TrendingUp, DollarSign, Users, Filter, Hospital, MapPin } from "lucide-react";
 import { Badge } from "./components/ui/badge";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+} from "recharts";
 import { diagnosticoService, Diagnostico } from "./service/diagnosticoService";
 import { renaesService, Renaes } from "./service/renaesService";
 import { ubigeoService, Ubigeo } from "./service/ubigeoService";
@@ -18,6 +33,68 @@ const totalsDatabase = {
   coberturaOncologica: 1027060,
   total: 1268082 + 106477 + 1027060, // 2,401,619
 };
+
+const enfermedadesOncologicas = [
+  { rangoEdad: "0-17", cantidad: 89210 },
+  { rangoEdad: "18-29", cantidad: 47022 },
+  { rangoEdad: "30-44", cantidad: 172366 },
+  { rangoEdad: "45-59", cantidad: 331744 },
+  { rangoEdad: "60+", cantidad: 386668 }
+];
+
+export const enfermedadesRarasData = [
+  { rangoEdad: "0-17", cantidad: 334860 },
+  { rangoEdad: "18-29", cantidad: 127253 },
+  { rangoEdad: "30-44", cantidad: 167794 },
+  { rangoEdad: "45-59", cantidad: 271669 },
+  { rangoEdad: "60+", cantidad: 366506 }
+];
+
+export const enfermedadesRenalesData = [
+  { rangoEdad: "0-17", cantidad: 6230 },
+  { rangoEdad: "18-29", cantidad: 71871 },
+  { rangoEdad: "30-44", cantidad: 169948 },
+  { rangoEdad: "45-59", cantidad: 356462 },
+  { rangoEdad: "60+", cantidad: 460233 }
+];
+
+export const totalEnfermedadesData = [
+  { rangoEdad: "0-17", cantidad: 430300 },
+  { rangoEdad: "18-29", cantidad: 246146 },
+  { rangoEdad: "30-44", cantidad: 510108 },
+  { rangoEdad: "45-59", cantidad: 959925 },
+  { rangoEdad: "60+", cantidad: 1213407 }
+];
+
+export const enfermedadesOncologicasSexoData = [
+  { sexo: "Femenino", cantidad: 745692 },
+  { sexo: "Masculino", cantidad: 281368 }
+];
+
+export const enfermedadesRenalesSexoData = [
+  { sexo: "Femenino", cantidad: 523321 },
+  { sexo: "Masculino", cantidad: 541423 }
+];
+
+export const enfermedadesRarasSexoData = [
+  { sexo: "Femenino", cantidad: 766735 },
+  { sexo: "Masculino", cantidad: 501347 }
+];
+
+const totalEnfermedadesSexoData = [
+  { sexo: "Femenino", cantidad: 2035748 },
+  { sexo: "Masculino", cantidad: 1324138 }
+]
+
+//soles
+const resumenMontoBruto = {
+  enfermedadesOncologicas: 266430826.90,
+  enfermedadesRenales: 240917047.43,
+  enfermedadesRaras: 74610737.26,
+  montoTotal: 581958611.59
+};
+
+
 
 const COLORS = ["#f97316", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f43f5e"];
 
@@ -288,6 +365,257 @@ function App() {
           </Card>
         </div>
 
+        {/* Sección de Gráficos Estadísticos */}
+        <div className="space-y-6 mb-8">
+          <h2 className="text-2xl font-bold text-gray-800">Estadísticas FISSAL</h2>
+          
+          {/* Gráfico de Totales por Base de Datos */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Distribución por Base de Datos</CardTitle>
+                <CardDescription>Total de atenciones por tipo de enfermedad</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={[
+                    { name: "Enf. Raras", value: totalsDatabase.enfermedadesRaras, color: "#f97316" },
+                    { name: "Enf. Renal", value: totalsDatabase.enfermedadRenal, color: "#3b82f6" },
+                    { name: "Cobertura Onc.", value: totalsDatabase.coberturaOncologica, color: "#10b981" }
+                  ]}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" />
+                    <YAxis tickFormatter={(value) => new Intl.NumberFormat("es-PE", { notation: "compact" }).format(value)} />
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                    <Bar dataKey="value" fill="#8884d8">
+                      {[
+                        { fill: "#f97316" },
+                        { fill: "#3b82f6" },
+                        { fill: "#10b981" }
+                      ].map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Distribución por Sexo (Total)</CardTitle>
+                <CardDescription>Atenciones por género - Todas las enfermedades</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={totalEnfermedadesSexoData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={({ sexo, cantidad }) => `${sexo}: ${((cantidad / totalsDatabase.total) * 100).toFixed(1)}%`}
+                      outerRadius={100}
+                      fill="#8884d8"
+                      dataKey="cantidad"
+                    >
+                      {totalEnfermedadesSexoData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Gráfico de Distribución por Edad */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Distribución por Rango de Edad</CardTitle>
+              <CardDescription>Comparativa de atenciones por edad - Todas las enfermedades</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={350}>
+                <BarChart data={totalEnfermedadesData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="rangoEdad" />
+                  <YAxis tickFormatter={(value) => new Intl.NumberFormat("es-PE", { notation: "compact" }).format(value)} />
+                  <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                  <Legend />
+                  <Bar dataKey="cantidad" fill="#3b82f6" name="Total Atenciones" />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          {/* Gráficos Comparativos por Tipo de Enfermedad */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Enfermedades Oncológicas - Edad */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Enf. Oncológicas - Edad</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={enfermedadesOncologicas}>
+                    <XAxis dataKey="rangoEdad" fontSize={10} />
+                    <YAxis tickFormatter={(value) => new Intl.NumberFormat("es-PE", { notation: "compact" }).format(value)} fontSize={10} />
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                    <Bar dataKey="cantidad" fill="#10b981" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            {/* Enfermedades Renales - Edad */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Enf. Renales - Edad</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={enfermedadesRenalesData}>
+                    <XAxis dataKey="rangoEdad" fontSize={10} />
+                    <YAxis tickFormatter={(value) => new Intl.NumberFormat("es-PE", { notation: "compact" }).format(value)} fontSize={10} />
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                    <Bar dataKey="cantidad" fill="#3b82f6" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            {/* Enfermedades Raras - Edad */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Enf. Raras - Edad</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={enfermedadesRarasData}>
+                    <XAxis dataKey="rangoEdad" fontSize={10} />
+                    <YAxis tickFormatter={(value) => new Intl.NumberFormat("es-PE", { notation: "compact" }).format(value)} fontSize={10} />
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                    <Bar dataKey="cantidad" fill="#f97316" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Gráficos de Sexo por Tipo de Enfermedad */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Enfermedades Oncológicas - Sexo */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Enf. Oncológicas - Sexo</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <PieChart>
+                    <Pie
+                      data={enfermedadesOncologicasSexoData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={30}
+                      outerRadius={60}
+                      fill="#8884d8"
+                      dataKey="cantidad"
+                    >
+                      {enfermedadesOncologicasSexoData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            {/* Enfermedades Renales - Sexo */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Enf. Renales - Sexo</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <PieChart>
+                    <Pie
+                      data={enfermedadesRenalesSexoData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={30}
+                      outerRadius={60}
+                      fill="#8884d8"
+                      dataKey="cantidad"
+                    >
+                      {enfermedadesRenalesSexoData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            {/* Enfermedades Raras - Sexo */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Enf. Raras - Sexo</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={200}>
+                  <PieChart>
+                    <Pie
+                      data={enfermedadesRarasSexoData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={30}
+                      outerRadius={60}
+                      fill="#8884d8"
+                      dataKey="cantidad"
+                    >
+                      {enfermedadesRarasSexoData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Gráfico de Montos por Tipo de Enfermedad */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Montos por Tipo de Enfermedad (S/.)</CardTitle>
+              <CardDescription>Inversión total en soles - FISSAL 2022</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={[
+                  { name: "Enf. Raras", monto: resumenMontoBruto.enfermedadesRaras, color: "#f97316" },
+                  { name: "Enf. Renal", monto: resumenMontoBruto.enfermedadesRenales, color: "#3b82f6" },
+                  { name: "Cobertura Onc.", monto: resumenMontoBruto.enfermedadesOncologicas, color: "#10b981" }
+                ]}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="name" />
+                  <YAxis tickFormatter={(value) => new Intl.NumberFormat("es-PE", { notation: "compact", maximumFractionDigits: 1 }).format(value)} />
+                  <Tooltip formatter={(value) => `S/ ${new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))}`} />
+                  <Bar dataKey="monto" fill="#8884d8">
+                    <Cell fill="#f97316" />
+                    <Cell fill="#3b82f6" />
+                    <Cell fill="#10b981" />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </div>
 
         {/* Tabs con tablas de datos reales desde APIs */}
         <Tabs defaultValue="diagnosticos" className="space-y-6">
