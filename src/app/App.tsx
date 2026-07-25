@@ -25,14 +25,9 @@ import { ubigeoService, Ubigeo } from "./service/ubigeoService";
 import { tipoSeguroService, TipoSeguro } from "./service/tipoSeguroService";
 import { servicioService, Servicio } from "./service/servicioService";
 import { grupoCoberturaService, GrupoCobertura } from "./service/grupoCoberturaService";
-
-// Totales reales (hardcodeados) de las bases de datos FISSAL
-const totalsDatabase = {
-  enfermedadesRaras: 1268082,
-  enfermedadRenal: 106477,
-  coberturaOncologica: 1027060,
-  total: 1268082 + 106477 + 1027060, // 2,401,619
-};
+import { enfermedadesService, TotalesEnfermedades } from "./service/enfermedadesService";
+import { sexoService, SexoData } from "./service/sexoService";
+import { dashboardService, DatosFiltro, CategoriaEnfermedad, ResumenFiltro } from "./service/dashboardService";
 
 const enfermedadesOncologicas = [
   { rangoEdad: "0-17", cantidad: 89210 },
@@ -94,8 +89,6 @@ const resumenMontoBruto = {
   montoTotal: 581958611.59
 };
 
-
-
 const COLORS = ["#f97316", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f43f5e"];
 
 function App() {
@@ -106,19 +99,62 @@ function App() {
   const [tiposSeguro, setTiposSeguro] = useState<TipoSeguro[]>([]);
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [gruposCobertura, setGruposCobertura] = useState<GrupoCobertura[]>([]);
+  const [totalesEnfermedades, setTotalesEnfermedades] = useState<TotalesEnfermedades | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Estado para selector de sexo
+  const [selectedTipoSexo, setSelectedTipoSexo] = useState<string>("oncologicas");
+  const [sexoData, setSexoData] = useState<SexoData[]>([]);
+  const [loadingSexo, setLoadingSexo] = useState(false);
+
+  // Cargar datos de sexo según el tipo seleccionado
+  useEffect(() => {
+    const loadSexoData = async () => {
+      setLoadingSexo(true);
+      try {
+        let data: SexoData[];
+        switch (selectedTipoSexo) {
+          case "oncologicas":
+            data = await sexoService.obtenerSexoOncologicas();
+            break;
+          case "renales":
+            data = await sexoService.obtenerSexoRenales();
+            break;
+          case "raras":
+            data = await sexoService.obtenerSexoRaras();
+            break;
+          default:
+            data = await sexoService.obtenerSexoOncologicas();
+        }
+        setSexoData(data);
+      } catch (error) {
+        console.error("Error al cargar datos de sexo:", error);
+        setSexoData([]);
+      } finally {
+        setLoadingSexo(false);
+      }
+    };
+    loadSexoData();
+  }, [selectedTipoSexo]);
+
+  const tipoSexoLabels: Record<string, string> = {
+    oncologicas: "Oncológicas",
+    renales: "Renales",
+    raras: "Raras"
+  };
 
   // Cargar datos desde las APIs
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [diag, renaes, ubi, seg, serv, grups] = await Promise.all([
+        const [diag, renaes, ubi, seg, serv, grups, totales] = await Promise.all([
           diagnosticoService.listar(),
           renaesService.listar(),
           ubigeoService.listar(),
           tipoSeguroService.listar(),
           servicioService.listar(),
           grupoCoberturaService.listar(),
+          enfermedadesService.obtenerTotales(),
         ]);
         setDiagnosticos(diag);
         setRenaesList(renaes);
@@ -126,6 +162,7 @@ function App() {
         setTiposSeguro(seg);
         setServicios(serv);
         setGruposCobertura(grups);
+        setTotalesEnfermedades(totales);
       } catch (error) {
         console.error("Error al cargar datos de las APIs:", error);
       } finally {
@@ -140,20 +177,83 @@ function App() {
   const [selectedDistrito, setSelectedDistrito] = useState<string>("todos");
   const [selectedYear, setSelectedYear] = useState<string>("2022");
 
-  // Obtener valores únicos para filtros desde APIs reales (filtrando vacíos)
-  const provincias = useMemo(() => {
-    const ubiProvincias = [...new Set(ubigeos.map(u => u.provincia))].filter(Boolean).sort();
-    return ["todas", ...ubiProvincias];
+  // Estado para datos filtrados por ubicación
+  const [datosFiltrados, setDatosFiltrados] = useState<DatosFiltro | null>(null);
+  const [loadingFiltro, setLoadingFiltro] = useState(false);
+  const [filtroError, setFiltroError] = useState<string | null>(null);
+
+  // Cargar datos filtrados cuando se selecciona provincia + distrito específicos
+  useEffect(() => {
+    const hayFiltroActivo = selectedProvincia !== "todas" && selectedDistrito !== "todos";
+    if (!hayFiltroActivo) {
+      setDatosFiltrados(null);
+      setFiltroError(null);
+      return;
+    }
+
+    const loadDatosFiltrados = async () => {
+      setLoadingFiltro(true);
+      setFiltroError(null);
+      try {
+        const data = await dashboardService.obtenerDatosFiltrados(selectedProvincia, selectedDistrito);
+        setDatosFiltrados(data);
+      } catch (error) {
+        console.error("Error al cargar datos filtrados:", error);
+        setFiltroError("No se pudieron cargar los datos para esta ubicación");
+        setDatosFiltrados(null);
+      } finally {
+        setLoadingFiltro(false);
+      }
+    };
+    loadDatosFiltrados();
+  }, [selectedProvincia, selectedDistrito]);
+
+  // Estados para provincias y distritos desde el backend
+  const [provincias, setProvincias] = useState<string[]>(["todas"]);
+  const [distritos, setDistritos] = useState<string[]>(["todos"]);
+  const [loadingUbigeo, setLoadingUbigeo] = useState(false);
+
+  // Cargar provincias desde el backend
+  useEffect(() => {
+    const loadProvincias = async () => {
+      setLoadingUbigeo(true);
+      try {
+        const data = await dashboardService.obtenerProvincias();
+        setProvincias(["todas", ...data.filter(p => p !== "NULL").sort()]);
+      } catch (error) {
+        console.error("Error al cargar provincias:", error);
+        // Fallback: usar datos de ubigeoService
+        const ubiProvincias = [...new Set(ubigeos.map(u => u.provincia))].filter(Boolean).sort();
+        setProvincias(["todas", ...ubiProvincias]);
+      } finally {
+        setLoadingUbigeo(false);
+      }
+    };
+    loadProvincias();
   }, [ubigeos]);
 
-  const distritos = useMemo(() => {
-    if (selectedProvincia === "todas") return ["todos"];
-    const filtered = ubigeos
-      .filter(u => u.provincia === selectedProvincia && u.distrito)
-      .map(u => u.distrito)
-      .sort();
-    return ["todos", ...filtered];
-  }, [ubigeos, selectedProvincia]);
+  // Cargar distritos cuando se selecciona una provincia
+  useEffect(() => {
+    if (selectedProvincia === "todas") {
+      setDistritos(["todos"]);
+      return;
+    }
+    const loadDistritos = async () => {
+      try {
+        const data = await dashboardService.obtenerDistritos(selectedProvincia);
+        setDistritos(["todos", ...data.sort()]);
+      } catch (error) {
+        console.error("Error al cargar distritos:", error);
+        // Fallback: usar datos de ubigeoService
+        const filtered = ubigeos
+          .filter(u => u.provincia === selectedProvincia && u.distrito)
+          .map(u => u.distrito)
+          .sort();
+        setDistritos(["todos", ...filtered]);
+      }
+    };
+    loadDistritos();
+  }, [selectedProvincia, ubigeos]);
 
   // Datos de ubigeo agrupados por departamento (datos reales desde API)
   const datosPorUbigeo = useMemo(() => {
@@ -184,6 +284,11 @@ function App() {
     setSelectedDistrito("todos");
   };
 
+  const totalGeneral = totalesEnfermedades?.totalGeneral ?? 0;
+  const totalRaras = totalesEnfermedades?.totalEnfermedadesRaras ?? 0;
+  const totalRenales = totalesEnfermedades?.totalEnfermedadesRenales ?? 0;
+  const totalOncologicas = totalesEnfermedades?.totalEnfermedadesOncologicas ?? 0;
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -198,7 +303,7 @@ function App() {
             </div>
             <div className="flex gap-3 items-center">
               <Badge variant="outline" className="text-sm bg-blue-50 text-blue-700 border-blue-200">
-                {new Intl.NumberFormat("es-PE").format(totalsDatabase.total)} registros totales
+                {loading ? "Cargando..." : `${new Intl.NumberFormat("es-PE").format(totalGeneral)} registros totales`}
               </Badge>
               <Select value={selectedYear} onValueChange={setSelectedYear}>
                 <SelectTrigger className="w-32">
@@ -276,7 +381,203 @@ function App() {
           </CardContent>
         </Card>
 
-        {/* Cards de totales reales (hardcodeados) de cada base de datos */}
+        {/* Sección de datos filtrados por ubicación (solo visible cuando hay filtro activo) */}
+        {datosFiltrados && (
+          <>
+            <Card className="mb-8 border-purple-300 bg-gradient-to-br from-purple-50 to-purple-100">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-5 w-5 text-purple-600" />
+                  <CardTitle className="text-purple-800">
+                    Datos para: {selectedProvincia} - {selectedDistrito}
+                  </CardTitle>
+                </div>
+                <CardDescription className="text-purple-600">
+                  Información filtrada por ubicación seleccionada
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                  <Card className="bg-white border-purple-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-purple-600">Monto Bruto Total</p>
+                      <p className="text-xl font-bold text-purple-800">
+                        S/ {new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2 }).format(datosFiltrados.resumen.montoBrutoTotal)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-white border-purple-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-purple-600">Total Hombres</p>
+                      <p className="text-xl font-bold text-purple-800">
+                        {new Intl.NumberFormat("es-PE").format(datosFiltrados.resumen.totalHombres)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-white border-purple-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-purple-600">Total Mujeres</p>
+                      <p className="text-xl font-bold text-purple-800">
+                        {new Intl.NumberFormat("es-PE").format(datosFiltrados.resumen.totalMujeres)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="bg-white border-purple-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-purple-600">Total Personas</p>
+                      <p className="text-xl font-bold text-purple-800">
+                        {new Intl.NumberFormat("es-PE").format(datosFiltrados.resumen.totalHombres + datosFiltrados.resumen.totalMujeres)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Cards por tipo de enfermedad */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Oncológicas */}
+                  <Card className="bg-white border-green-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-green-600 mb-2">Cobertura Oncológica</p>
+                      <div className="space-y-1 text-sm">
+                        <p>Monto: <span className="font-semibold">S/ {new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2 }).format(datosFiltrados.oncologicas.montoBruto)}</span></p>
+                        <p>Hombres: <span className="font-semibold">{datosFiltrados.oncologicas.hombres}</span></p>
+                        <p>Mujeres: <span className="font-semibold">{datosFiltrados.oncologicas.mujeres}</span></p>
+                        <p>Enfermedades: <span className="font-semibold">{datosFiltrados.oncologicas.enfermedades.length}</span></p>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Renales */}
+                  <Card className="bg-white border-blue-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-blue-600 mb-2">Enf. Renal Crónica</p>
+                      <div className="space-y-1 text-sm">
+                        <p>Monto: <span className="font-semibold">S/ {new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2 }).format(datosFiltrados.renales.montoBruto)}</span></p>
+                        <p>Hombres: <span className="font-semibold">{datosFiltrados.renales.hombres}</span></p>
+                        <p>Mujeres: <span className="font-semibold">{datosFiltrados.renales.mujeres}</span></p>
+                        <p>Enfermedades: <span className="font-semibold">{datosFiltrados.renales.enfermedades.length}</span></p>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Raras */}
+                  <Card className="bg-white border-orange-200">
+                    <CardContent className="pt-4">
+                      <p className="text-xs font-medium text-orange-600 mb-2">Enf. Raras y Huérfanas</p>
+                      <div className="space-y-1 text-sm">
+                        <p>Monto: <span className="font-semibold">S/ {new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2 }).format(datosFiltrados.raras.montoBruto)}</span></p>
+                        <p>Hombres: <span className="font-semibold">{datosFiltrados.raras.hombres}</span></p>
+                        <p>Mujeres: <span className="font-semibold">{datosFiltrados.raras.mujeres}</span></p>
+                        <p>Enfermedades: <span className="font-semibold">{datosFiltrados.raras.enfermedades.length}</span></p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Tablas de enfermedades por categoría */}
+                <div className="mt-6 space-y-4">
+                  <h3 className="text-sm font-semibold text-gray-700">Detalle de Enfermedades</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Tabla Oncológicas */}
+                    {datosFiltrados.oncologicas.enfermedades.length > 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-green-700 mb-1">Oncológicas</p>
+                        <div className="overflow-x-auto max-h-40 overflow-y-auto border rounded">
+                          <table className="w-full text-xs">
+                            <thead className="bg-gray-50 sticky top-0">
+                              <tr>
+                                <th className="py-1 px-2 text-left">Código</th>
+                                <th className="py-1 px-2 text-left">Nombre</th>
+                                <th className="py-1 px-2 text-right">Cant.</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {datosFiltrados.oncologicas.enfermedades.map(e => (
+                                <tr key={e.IdDiagnostico} className="border-t">
+                                  <td className="py-1 px-2 font-mono">{e.codigoDiagnostico}</td>
+                                  <td className="py-1 px-2">{e.nombreDiagnostico}</td>
+                                  <td className="py-1 px-2 text-right">{e.cantidad}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                    {/* Tabla Renales */}
+                    {datosFiltrados.renales.enfermedades.length > 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-blue-700 mb-1">Renales</p>
+                        <div className="overflow-x-auto max-h-40 overflow-y-auto border rounded">
+                          <table className="w-full text-xs">
+                            <thead className="bg-gray-50 sticky top-0">
+                              <tr>
+                                <th className="py-1 px-2 text-left">Código</th>
+                                <th className="py-1 px-2 text-left">Nombre</th>
+                                <th className="py-1 px-2 text-right">Cant.</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {datosFiltrados.renales.enfermedades.map(e => (
+                                <tr key={e.IdDiagnostico} className="border-t">
+                                  <td className="py-1 px-2 font-mono">{e.codigoDiagnostico}</td>
+                                  <td className="py-1 px-2">{e.nombreDiagnostico}</td>
+                                  <td className="py-1 px-2 text-right">{e.cantidad}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                    {/* Tabla Raras */}
+                    {datosFiltrados.raras.enfermedades.length > 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-orange-700 mb-1">Raras</p>
+                        <div className="overflow-x-auto max-h-40 overflow-y-auto border rounded">
+                          <table className="w-full text-xs">
+                            <thead className="bg-gray-50 sticky top-0">
+                              <tr>
+                                <th className="py-1 px-2 text-left">Código</th>
+                                <th className="py-1 px-2 text-left">Nombre</th>
+                                <th className="py-1 px-2 text-right">Cant.</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {datosFiltrados.raras.enfermedades.map(e => (
+                                <tr key={e.IdDiagnostico} className="border-t">
+                                  <td className="py-1 px-2 font-mono">{e.codigoDiagnostico}</td>
+                                  <td className="py-1 px-2">{e.nombreDiagnostico}</td>
+                                  <td className="py-1 px-2 text-right">{e.cantidad}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {/* Indicador de carga para filtros */}
+        {loadingFiltro && (
+          <div className="text-center py-4 text-gray-500">
+            <p>Cargando datos para {selectedProvincia} - {selectedDistrito}...</p>
+          </div>
+        )}
+
+        {/* Mensaje de error */}
+        {filtroError && (
+          <div className="text-center py-4 text-red-500 bg-red-50 rounded-lg mb-8">
+            <p>{filtroError}</p>
+          </div>
+        )}
+
+        {/* Cards de totales desde API */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <Card className="bg-gradient-to-br from-orange-50 to-orange-100 border-orange-300">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -285,7 +586,7 @@ function App() {
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-orange-700">
-                {new Intl.NumberFormat("es-PE").format(totalsDatabase.enfermedadesRaras)}
+                {loading ? "..." : new Intl.NumberFormat("es-PE").format(totalRaras)}
               </div>
               <p className="text-xs text-orange-600 mt-1">Total de atenciones registradas</p>
             </CardContent>
@@ -298,7 +599,7 @@ function App() {
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-blue-700">
-                {new Intl.NumberFormat("es-PE").format(totalsDatabase.enfermedadRenal)}
+                {loading ? "..." : new Intl.NumberFormat("es-PE").format(totalRenales)}
               </div>
               <p className="text-xs text-blue-600 mt-1">Total de atenciones registradas</p>
             </CardContent>
@@ -311,7 +612,7 @@ function App() {
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-green-700">
-                {new Intl.NumberFormat("es-PE").format(totalsDatabase.coberturaOncologica)}
+                {loading ? "..." : new Intl.NumberFormat("es-PE").format(totalOncologicas)}
               </div>
               <p className="text-xs text-green-600 mt-1">Total de atenciones registradas</p>
             </CardContent>
@@ -359,7 +660,7 @@ function App() {
               <Activity className="h-4 w-4 text-purple-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">6</div>
+              <div className="text-2xl font-bold">7</div>
               <p className="text-xs text-gray-500 mt-1">Servicios conectados</p>
             </CardContent>
           </Card>
@@ -379,9 +680,9 @@ function App() {
               <CardContent>
                 <ResponsiveContainer width="100%" height={300}>
                   <BarChart data={[
-                    { name: "Enf. Raras", value: totalsDatabase.enfermedadesRaras, color: "#f97316" },
-                    { name: "Enf. Renal", value: totalsDatabase.enfermedadRenal, color: "#3b82f6" },
-                    { name: "Cobertura Onc.", value: totalsDatabase.coberturaOncologica, color: "#10b981" }
+                    { name: "Enf. Raras", value: totalRaras, color: "#f97316" },
+                    { name: "Enf. Renal", value: totalRenales, color: "#3b82f6" },
+                    { name: "Cobertura Onc.", value: totalOncologicas, color: "#10b981" }
                   ]}>
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="name" />
@@ -414,7 +715,7 @@ function App() {
                       cx="50%"
                       cy="50%"
                       labelLine={false}
-                      label={({ sexo, cantidad }) => `${sexo}: ${((cantidad / totalsDatabase.total) * 100).toFixed(1)}%`}
+                      label={({ sexo, cantidad }) => `${sexo}: ${((cantidad / (totalGeneral || 1)) * 100).toFixed(1)}%`}
                       outerRadius={100}
                       fill="#8884d8"
                       dataKey="cantidad"
@@ -505,89 +806,59 @@ function App() {
             </Card>
           </div>
 
-          {/* Gráficos de Sexo por Tipo de Enfermedad */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Enfermedades Oncológicas - Sexo */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Enf. Oncológicas - Sexo</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={200}>
-                  <PieChart>
-                    <Pie
-                      data={enfermedadesOncologicasSexoData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={30}
-                      outerRadius={60}
-                      fill="#8884d8"
-                      dataKey="cantidad"
-                    >
-                      {enfermedadesOncologicasSexoData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            {/* Enfermedades Renales - Sexo */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Enf. Renales - Sexo</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={200}>
-                  <PieChart>
-                    <Pie
-                      data={enfermedadesRenalesSexoData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={30}
-                      outerRadius={60}
-                      fill="#8884d8"
-                      dataKey="cantidad"
-                    >
-                      {enfermedadesRenalesSexoData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            {/* Enfermedades Raras - Sexo */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Enf. Raras - Sexo</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={200}>
-                  <PieChart>
-                    <Pie
-                      data={enfermedadesRarasSexoData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={30}
-                      outerRadius={60}
-                      fill="#8884d8"
-                      dataKey="cantidad"
-                    >
-                      {enfermedadesRarasSexoData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          </div>
+          {/* Gráfico de Sexo por Tipo de Enfermedad (dinámico desde API) */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle>Distribución por Sexo</CardTitle>
+                  <CardDescription>Atenciones por género - {tipoSexoLabels[selectedTipoSexo]}</CardDescription>
+                </div>
+                <Select value={selectedTipoSexo} onValueChange={setSelectedTipoSexo}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="Seleccionar tipo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="oncologicas">Enf. Oncológicas</SelectItem>
+                    <SelectItem value="renales">Enf. Renales</SelectItem>
+                    <SelectItem value="raras">Enf. Raras</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie
+                    data={sexoData.length > 0 ? sexoData : [{ Sexo: "Sin datos", cantidad: 1 }]}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={({ Sexo, cantidad }) => {
+                      const total = sexoData.reduce((sum, item) => sum + item.cantidad, 0);
+                      return `${Sexo}: ${((cantidad / (total || 1)) * 100).toFixed(1)}%`;
+                    }}
+                    outerRadius={100}
+                    fill="#8884d8"
+                    dataKey="cantidad"
+                    nameKey="Sexo"
+                  >
+                    {(sexoData.length > 0 ? sexoData : [{ Sexo: "Sin datos", cantidad: 1 }]).map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={index === 0 ? "#ec4899" : "#14b8a6"} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value) => new Intl.NumberFormat("es-PE").format(Number(value))} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+              {loadingSexo && (
+                <p className="text-xs text-gray-400 text-center mt-2">Cargando datos de sexo...</p>
+              )}
+              {!loadingSexo && sexoData.length > 0 && (
+                <p className="text-xs text-gray-400 text-center mt-2">Datos desde API Sexo</p>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Gráfico de Montos por Tipo de Enfermedad */}
           <Card>
