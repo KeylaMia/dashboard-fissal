@@ -57,3 +57,34 @@ export const servicioService = {
     return response.text();
   },
 };
+
+// ==========================================
+// ESTADÍSTICAS DEL DASHBOARD
+// ==========================================
+
+export interface TotalEnfermedad {
+  tipo: string;
+  totalAtenciones: number;
+  montoTotal: number;
+}
+
+export interface DistribucionCantidad {
+  label: string;
+  cantidad: number;
+}
+
+export interface EstadisticasDashboard {
+  totales: TotalEnfermedad[];
+  porSexo: DistribucionCantidad[];
+  porEdad: DistribucionCantidad[];
+}
+
+export const estadisticasService = {
+  async obtenerEstadisticas(): Promise<EstadisticasDashboard> {
+    const response = await fetch(`${API_BASE_URL}/estadisticas`);
+    if (!response.ok) {
+      throw new Error(`Error al obtener estadísticas: ${response.statusText}`);
+    }
+    return response.json();
+  },
+};
